@@ -26,7 +26,7 @@ const DEFAULT_MODEL = process.env.TURN_STATS_MODEL || "deepseek-v4-flash";
 // ---------- 页面注入脚本（幂等，随 tick 重发） ----------
 const INSTALL_SCRIPT = String.raw`
 (function () {
-  var VERSION = 58;
+  var VERSION = 59;
   if (window.__catStatuslineInstalled) {
     if (window.__catStatuslineVersion === VERSION) {
       try { window.__catStatuslineEnsure && window.__catStatuslineEnsure(); } catch (e) {}
@@ -687,6 +687,17 @@ const INSTALL_SCRIPT = String.raw`
     return null;
   }
 
+  // 对话流容器选择：Codex 桌面端同一窗口保留多个隐藏面板（0×0），document.querySelector
+  // 按 DOM 顺序取第一个，实测命中隐藏面板——流式文本只在可见面板增长，滑窗永远算不出增量，
+  // ⚡ 常驻 "—"（2026-11-30 实测）。与 readCtxUsage 同款策略：只取可见的那个。
+  function visibleScroller() {
+    var list = document.querySelectorAll('[class*="thread-scroll-container"]');
+    for (var i = 0; i < list.length; i++) {
+      try { var r = list[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return list[i]; } catch (e) {}
+    }
+    return list[0] || null;
+  }
+
   // ---------- 实时 tps：监听对话流文本增量（2s 滑窗，字符→token 粗估） ----------
   if (!window.__catStatuslineTpsObs) {
     var lastText = '';
@@ -702,7 +713,7 @@ const INSTALL_SCRIPT = String.raw`
         lastText = ''; lastAt = 0; lastTps = null;
       }
       // 对话流容器（zcode c2t 同款数据源）：语义类名稳定，实测主消息滚动区
-      var scroller = document.querySelector('[class*="thread-scroll-container"]');
+      var scroller = visibleScroller();
       var text = scroller ? (scroller.innerText || '') : '';
       var now = Date.now();
       if (lastAt) {
@@ -737,7 +748,7 @@ const INSTALL_SCRIPT = String.raw`
   window.__catStatuslineRead = function () {
     // live 窗口 2s（zcode 同款）：字符停滞立即回落文件精确值，绝不显示陈旧估算
     var live = window.__catStatuslineTpsLastAt ? (Date.now() - window.__catStatuslineTpsLastAt < 2000) : false;
-    var scroller = document.querySelector('[class*="thread-scroll-container"]');
+    var scroller = visibleScroller();
     var a = sidebarConvId();
     var b = fiberConvId();
     return {
