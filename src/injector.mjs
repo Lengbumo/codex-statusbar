@@ -26,7 +26,7 @@ const DEFAULT_MODEL = process.env.TURN_STATS_MODEL || "deepseek-v4-flash";
 // ---------- 页面注入脚本（幂等，随 tick 重发） ----------
 const INSTALL_SCRIPT = String.raw`
 (function () {
-  var VERSION = 57;
+  var VERSION = 58;
   if (window.__catStatuslineInstalled) {
     if (window.__catStatuslineVersion === VERSION) {
       try { window.__catStatuslineEnsure && window.__catStatuslineEnsure(); } catch (e) {}
@@ -593,6 +593,26 @@ const INSTALL_SCRIPT = String.raw`
         var raw = active.getAttribute('data-app-action-sidebar-thread-id') || '';
         var id = raw.replace(/^local:/, '');
         if (__CONVID_RE.test(id)) return id;
+        // 新版 Codex 侧栏线程 id 改为 local:client-new-thread:<客户端id>，与 rollout
+        // uuid 不再一致（2026-11-30 实测，老线程仍是 local:<uuid>）——attr 解析失败时
+        // 沿该条目自身 fiber 向上解析 conversationId / href，条目自证身份，仍以
+        // "侧栏选中行"为唯一权威信号，不存在输入框 fiber 的残留串号问题
+        var fk = null;
+        for (var k in active) { if (k.indexOf('__reactFiber') === 0) { fk = k; break; } }
+        if (fk) {
+          var f = active[fk], depth = 0;
+          while (f && depth < 40) {
+            var p = f.memoizedProps;
+            if (p && typeof p === 'object') {
+              if (typeof p.conversationId === 'string' && __CONVID_RE.test(p.conversationId)) return p.conversationId;
+              if (typeof p.href === 'string') {
+                var hm = p.href.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+                if (hm) return hm[0];
+              }
+            }
+            f = f.return; depth++;
+          }
+        }
       }
     } catch (e) {}
     return null;
