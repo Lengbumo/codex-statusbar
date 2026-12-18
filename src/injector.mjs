@@ -26,7 +26,7 @@ const DEFAULT_MODEL = process.env.TURN_STATS_MODEL || "deepseek-v4-flash";
 // ---------- 页面注入脚本（幂等，随 tick 重发） ----------
 const INSTALL_SCRIPT = String.raw`
 (function () {
-  var VERSION = 59;
+  var VERSION = 61;
   if (window.__catStatuslineInstalled) {
     if (window.__catStatuslineVersion === VERSION) {
       try { window.__catStatuslineEnsure && window.__catStatuslineEnsure(); } catch (e) {}
@@ -132,6 +132,16 @@ const INSTALL_SCRIPT = String.raw`
     var pm = [...document.querySelectorAll('.ProseMirror')].find(function (e) {
       try { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; } catch (err) { return false; }
     });
+    // 新版 DOM 里，最近的圆角祖先可能是 ComposerLayoutInput，
+    // 它不包含参数行；这里优先锚定稳定的 ComposerLayoutRoot，
+    // 避免旧逻辑把“卡片”误判成输入区，导致状态栏退回 body 兜底。
+    var root = pm && pm.closest('[class*="ComposerLayoutRoot"]');
+    if (root) {
+      try {
+        var rr = root.getBoundingClientRect();
+        if (rr.width > 300 && rr.height > 40 && rr.top >= 0) return root;
+      } catch (err) {}
+    }
     var el = pm;
     for (var i = 0; el && i < 10; i++, el = el.parentElement) {
       try {
@@ -210,7 +220,7 @@ const INSTALL_SCRIPT = String.raw`
       // grid-column: 1 / -1 横跨全部列自占一整行——不挤占原有 item 的位置；
       // 破坏布局的是 insertBefore 挤占中间序列位置，append 末尾 + 跨列声明是安全的。
       // 被删即重插：observer + 1.5s 定时兜底。
-      var gridEl = row.parentElement;
+      var gridEl = row.closest('[class*="ComposerLayoutFooter"]') || row.parentElement.parentElement;
       if (node.parentElement !== gridEl) gridEl.appendChild(node);
       node.style.gridColumn = '1 / -1';
       node.style.position = 'static';
